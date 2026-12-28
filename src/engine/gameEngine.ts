@@ -211,11 +211,15 @@ export class GameEngine {
     const current = new Set(after?.candidates.map(({ cell }) => cell))
     const added = [...current].filter(cell => !previous.has(cell))
     const retained = [...current].filter(cell => previous.has(cell))
-    const eliminated = [...previous].filter(cell => !current.has(cell))
+    const removed = [...previous].filter(cell => !current.has(cell))
     const event: AIEvent = fell ? 'false-exit' : action.kind === 'scan' ? 'scanned'
       : playing ? 'submitted' : this.#status === 'won' ? 'escaped' : 'out-of-moves'
     // A fall replaces the belief state instead of refining it, so there is no diff.
     const counted = playing && !fell
+    const eliminated = event === 'scanned' ? removed : []
+    const converged = event === 'submitted' && after
+      ? after.candidates.filter(candidate => candidate.histories.length > 1).length
+      : 0
     this.#log.push({
       step: this.#log.length + 1,
       action,
@@ -224,7 +228,9 @@ export class GameEngine {
       after: after?.locationCount ?? null,
       added: counted ? added.length : 0,
       retained: counted ? retained.length : 0,
-      eliminated: counted ? eliminated.length : 0,
+      eliminated: eliminated.length,
+      vacated: event === 'submitted' ? removed.length : 0,
+      converged,
       remaining: this.#remaining,
       cost: remaining - this.#remaining,
       report: action.kind === 'scan' ? this.#activeReport : null,

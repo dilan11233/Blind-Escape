@@ -37,7 +37,7 @@ const sections: { id: string; title: string; body: ReactNode }[] = [
       <li><b>After a scan,</b> only candidates matching the walls and move results survive.</li>
       <li><b>After a fake exit,</b> it is rebuilt from the possible restart cells. Doors that can no longer be real are ruled out.</li>
     </ul>
-    <p>The grid marks new (+), retained (•), and eliminated (×) positions. At the start and after a restart, every possible cell is marked new.</p>
+    <p>The grid marks new (+), retained (•), and scan-eliminated (×) positions. Several histories can reach the same cell. Only scans count toward the elimination total. At the start and after a restart, every possible cell is marked new.</p>
   </> },
   { id: 'search', title: 'AI search and decisions', body: <>
     <p>The agent uses a <b>beam search over belief states</b>. It scans whenever the sensor is ready. Otherwise it:</p>

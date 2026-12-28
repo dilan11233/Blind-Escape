@@ -40,7 +40,7 @@ export function AIBeliefGrid({ view }: { view: GameView }) {
       <span><i className="retained">•</i> Retained</span>
       <span><i className="eliminated">×</i> Eliminated</span>
     </div>
-    <p className="panel-copy">Highlights come directly from the agent’s belief state and update after every action.</p>
+    <p className="panel-copy">Moves predict possible positions. A × marks a position ruled out by a scan.</p>
     <p className="hidden-note"><EyeOff size={15} /> The true position and the real exit are revealed when the run ends.</p>
   </section>
 }

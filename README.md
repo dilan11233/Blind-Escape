@@ -47,7 +47,7 @@ A prediction earns `1 / number of selected cells` if it includes the true cell a
 
 **Partial observation.** A sensor report reveals the neighboring walls and the success bit of previous commands. It supplies no absolute coordinates. The player's checkboxes are an independent manual belief state and never change the engine or the AI's hypotheses. The engine exposes the final position, door identities, and true trajectory through its results interface after termination.
 
-**AI Mode display.** After each step, the engine compares the agent's belief state before and after the action and publishes the added, retained, and eliminated cells. At the start and after each restart, every possible cell counts as added.
+**AI Mode display.** After each step, the engine compares the agent's belief state before and after the action and publishes added and retained cells. Moves can vacate cells or bring several histories to the same cell. Only scans mark eliminated positions and increase the count of rejected histories. At the start and after each restart, every possible cell counts as added.
 
 ## Interface
 
@@ -128,6 +128,8 @@ on false door:
 ```
 
 A restart flood fill takes **O(N)** time and space. It is a game event that relocates the player, with no optimization objective or hill-climbing procedure.
+
+Future planners must use the same public map and belief inputs as Beam Search. MCTS can sample hypothetical positions from the belief state and simulate movements on the known map. The engine’s position, movement results, real door and relocation destinations stay private.
 
 ## AI limitations
 

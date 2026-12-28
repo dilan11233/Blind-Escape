@@ -36,7 +36,8 @@ describe('AI Mode map', () => {
     }
     const html = render(maze)
     expect(html.match(/maze-door/g)).toHaveLength(3)
-    expect(html).toContain('border-up')
+    expect(html.match(/border-up/g)).toHaveLength(maze.openings.filter(mask => !(mask & 1)).length)
+    expect(html.match(/border-left/g)).toHaveLength(maze.openings.filter(mask => !(mask & 8)).length)
     const starts = [...reachableCells(swapped, swapped.exit, new Set(swapped.falseExits))].filter(cell => cell !== swapped.exit)
     expect(render({ ...swapped, start: starts.includes(reachable) ? reachable : starts[0] })).toBe(html)
   })
@@ -87,8 +88,14 @@ describe('AI step log', () => {
         const change = view.ai!.change
         expect(sorted([...change.added, ...change.retained])).toEqual(sorted(after))
         expect(entry.added + entry.retained).toBe(after.size)
-        expect(entry.eliminated + entry.retained).toBe(before.size)
-        expect(sorted(change.eliminated)).toEqual(sorted([...before].filter(cell => !after.has(cell))))
+        expect(entry.eliminated + entry.vacated! + entry.retained).toBe(before.size)
+        expect(view.ai!.eliminated).toBe(belief.eliminated)
+        if (!entry.report) {
+          expect(entry.eliminated).toBe(0)
+          expect(view.ai!.eliminated).toBe(previous.ai!.eliminated)
+          expect(entry.converged).toBe(belief.summary().candidates.filter(c => c.histories.length > 1).length)
+        }
+        expect(sorted(change.eliminated)).toEqual(entry.report ? sorted([...before].filter(cell => !after.has(cell))) : [])
       }
       const result = engine.result()!
       const last = result.aiLog.at(-1)!

@@ -24,14 +24,22 @@ function observation({ event, report, after, cost }: AILogEntry): string {
   }
 }
 
+function reportLabel(event: AILogEntry['event']) {
+  if (event === 'scanned') return 'Scan filtering'
+  if (event === 'submitted') return 'Prediction'
+  return 'Positions'
+}
+
 export function AILogDetails({ entry }: { entry: AILogEntry }) {
   const { action, event, before, after, added, retained, eliminated, remaining } = entry
   return <dl className="log-details">
     <div><dt>Why</dt><dd>{action.explanation}</dd></div>
     <div><dt>Observed</dt><dd className={event === 'false-exit' || event === 'out-of-moves' ? 'wall-text' : event === 'submitted' ? '' : 'accent'}>{observation(entry)}</dd></div>
-    <div><dt>Positions</dt><dd>{before} → {after ?? 'run over'}
+    <div><dt>{reportLabel(event)}</dt><dd>{before} → {after ?? 'run over'}
       {after !== null && (event === 'false-exit' ? ' (belief state reset)'
-        : ' (' + added + ' new, ' + retained + ' retained, ' + eliminated + ' eliminated)')}</dd></div>
+        : ' (' + added + ' new, ' + retained + ' retained, ' + (event === 'scanned'
+          ? eliminated + ' eliminated' : (entry.vacated ?? eliminated) + ' vacated') + ')')}
+      {!!entry.converged && <span> · Histories share {entry.converged} {entry.converged === 1 ? 'cell' : 'cells'}.</span>}</dd></div>
     <div><dt>Moves left</dt><dd>{remaining}</dd></div>
   </dl>
 }

@@ -94,6 +94,8 @@ export interface AILogEntry {
   added: number
   retained: number
   eliminated: number
+  vacated?: number
+  converged?: number
   remaining: number
   cost: number
   report: SensorReport | null

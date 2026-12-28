@@ -149,6 +149,7 @@ describe('Belief State Search', () => {
     const belief = new BeliefState(topology(maze))
     belief.submit({ number: 1, direction: 'right' })
     const summary = belief.summary()
+    expect(belief.eliminated).toBe(0)
     expect(summary.locationCount).toBe(5)
     expect(summary.hypothesisCount).toBe(7)
     expect(summary.candidates.find(({ cell }) => cell === 2)?.histories.slice().sort()).toEqual(['0', '1'])
@@ -232,6 +233,7 @@ describe('Belief State Search', () => {
         }
         const summary = belief.summary()
         expect(summary.candidates.some(({ cell }) => cell === position)).toBe(true)
+        expect([...next.ai!.change.added, ...next.ai!.change.retained]).toContain(position)
         expect(summary.possibleExits).toContain(maze.exit)
       }
       expect(engine.result()).not.toBeNull()
@@ -248,6 +250,30 @@ describe('Belief State Search', () => {
     second.stepAI()
     expect(first.view().ai?.actions).toHaveLength(1)
     expect(first.view().ai).toEqual(second.view().ai)
+  })
+
+  it.each([4, 6])('matches decisions for hidden starts 0 and %i until observations diverge', other => {
+    const maze = snake(5)
+    const games = [0, other].map(start => new GameEngine(DIFFICULTIES.easy, 'ai', {
+      maze: { ...maze, start }, random: generator(42),
+    }))
+    for (let step = 0; step < 12; step++) {
+      const [first, second] = games.map(game => game.view())
+      expect(first.maze).toEqual(topology(maze))
+      expect(first.ai).toEqual(second.ai)
+      expect(first.reports).toEqual(second.reports)
+      expect(first).not.toHaveProperty('position')
+      expect(first).not.toHaveProperty('movements')
+      games.forEach(game => game.stepAI())
+      const [left, right] = games.map(game => game.view())
+      expect(left.ai!.actions).toEqual(right.ai!.actions)
+      if (step === 2 && other === 4) {
+        expect(left.reports[0].outcomes).not.toEqual(right.reports[0].outcomes)
+      }
+      if (step === 2 && other === 6) expect(left.reports).toEqual(right.reports)
+      if (left.reports.length && JSON.stringify(left.reports) !== JSON.stringify(right.reports)) break
+    }
+    expect(games[0].view().reports).not.toEqual(games[1].view().reports)
   })
 
   it('steps using only public information and waits for the full cooldown', () => {
