@@ -116,6 +116,11 @@ export interface GameView {
   marks: ReadonlyMap<number, CellMark>
   predictions: readonly number[]
   predictionSubmitted: boolean
+  predictionSnapshots: readonly Prediction[]
+  hint: {
+    charges: number
+    candidates: readonly number[]
+  }
   ai: null | {
     hypothesisCount: number
     locationCount: number

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
-import { BarChart3, BookOpen, CircleHelp, ScanLine } from 'lucide-react'
+import { BarChart3, CircleHelp, ScanLine } from 'lucide-react'
 import { MotionConfig } from 'framer-motion'
 import { Difficulty } from './pages/Difficulty'
 import { Game } from './pages/Game'
@@ -12,6 +12,8 @@ import { Results } from './pages/Results'
 import { Statistics } from './pages/Statistics'
 import { ThemeToggle } from './components/ThemeToggle'
 import { initTheme } from './state/theme'
+import { initLanguage, t, useLanguage } from './state/language'
+import { LanguageToggle } from './components/LanguageToggle'
 import { useGame } from './state/useGame'
 import type { GameMode } from './types/game'
 import './styles.css'
@@ -29,6 +31,7 @@ function navigate(route: Route) {
 }
 
 function App() {
+  useLanguage()
   const game = useGame()
   const { view, falling, getResult, setRunning } = game
   const [page, setPage] = useState(readRoute)
@@ -48,6 +51,7 @@ function App() {
   const home = () => navigate('home')
   const mode = (value: GameMode) => navigate(value)
   const help = () => navigate('help')
+  const readme = () => navigate('readme')
   const statistics = () => navigate('statistics')
   const result = page === 'results' ? getResult() : null
   let content
@@ -68,7 +72,7 @@ function App() {
   } else if (page === 'statistics') {
     content = <Statistics goHome={home} />
   } else {
-    content = <Home selectMode={mode} showHelp={help} />
+    content = <Home selectMode={mode} showHelp={help} showReadme={readme} />
   }
 
   return <MotionConfig reducedMotion="user">
@@ -81,10 +85,10 @@ function App() {
           BLIND<span>ESCAPE</span>
         </a>
         <nav aria-label="Main navigation">
-          <a href="#help" aria-current={page === 'help' ? 'page' : undefined}><CircleHelp size={16} /> How to Play</a>
-          <a href="#readme" aria-current={page === 'readme' ? 'page' : undefined}><BookOpen size={16} /> README</a>
-          <a href="#statistics" aria-current={page === 'statistics' ? 'page' : undefined}><BarChart3 size={16} /> Statistics</a>
+          <a href="#help" aria-current={page === 'help' ? 'page' : undefined}><CircleHelp size={16} /> {t('howToPlay')}</a>
+          <a href="#statistics" aria-current={page === 'statistics' ? 'page' : undefined}><BarChart3 size={16} /> {t('statistics')}</a>
           <ThemeToggle />
+          <LanguageToggle />
         </nav>
       </div>
     </header>
@@ -93,4 +97,5 @@ function App() {
 }
 
 initTheme()
+initLanguage()
 createRoot(document.getElementById('root')!).render(<App />)

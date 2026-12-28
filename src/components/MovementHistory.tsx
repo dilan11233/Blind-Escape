@@ -2,22 +2,24 @@ import { List, Radio } from 'lucide-react'
 import type { GameView } from '../types/game'
 import { AIHistory } from './AIHistory'
 import { directionIcon } from './MovementControls'
+import { t, useLanguage } from '../state/language'
 
 export function MovementHistory({ view }: { view: GameView }) {
+  useLanguage()
   return (
     <div className={'history-grid' + (view.mode === 'ai' ? ' ai-history-grid' : '')}>
       {view.mode === 'ai' ? <AIHistory log={view.ai?.log ?? []} /> : <section className="panel history-panel">
-        <div className="panel-heading"><h2><List size={18} /> Command history</h2><span className="mono dim">{view.commands.length}</span></div>
+        <div className="panel-heading"><h2><List size={18} /> {t('commandHistory')}</h2><span className="mono dim">{view.commands.length}</span></div>
         {view.commands.length ? <ol className="history-list" reversed>
           {[...view.commands].reverse().map(command => {
             const Icon = directionIcon[command.direction]
             return <li key={command.number}><span className="mono dim">#{String(command.number).padStart(2, '0')}</span>
-              <span className="history-direction"><Icon size={15} /> {command.direction}</span><span className="dim">Submitted</span></li>
+              <span className="history-direction"><Icon size={15} /> {t(command.direction)}</span><span className="dim">{t('submitted')}</span></li>
           })}
-        </ol> : <p className="panel-copy">Commands will appear here as you submit them.</p>}
+        </ol> : <p className="panel-copy">{t('noCommands')}</p>}
       </section>}
       <section className="panel history-panel">
-        <div className="panel-heading"><h2><Radio size={18} /> Sensor reports</h2><span className="mono dim">{view.reports.length}</span></div>
+        <div className="panel-heading"><h2><Radio size={18} /> {t('sensorReports')}</h2><span className="mono dim">{view.reports.length}</span></div>
         {view.reports.length ? <div className="history-list">
           {[...view.reports].reverse().map((report, index) => <details key={report.number} open={index === 0 || undefined}>
             <summary>Scan {String(report.number).padStart(2, '0')} <span className="dim">After command {report.afterCommand}</span></summary>
@@ -30,7 +32,7 @@ export function MovementHistory({ view }: { view: GameView }) {
               </li>)}
             </ol>
           </details>)}
-        </div> : <p className="panel-copy">Activate the sensor to review past movement outcomes.</p>}
+        </div> : <p className="panel-copy">{t('noReports')}</p>}
       </section>
     </div>
   )

@@ -3,9 +3,10 @@ import { Radio, Terminal } from 'lucide-react'
 import { DIRECTIONS } from '../types/game'
 import type { AILogEntry } from '../types/game'
 import { directionIcon } from './MovementControls'
+import { t, useLanguage } from '../state/language'
 
 export function actionLabel({ action }: AILogEntry) {
-  return action.direction ? 'Move ' + action.direction : 'Use sensor'
+  return action.direction ? t(action.direction) : t('activateSensor')
 }
 
 function observation({ event, report, after, cost }: AILogEntry): string {
@@ -37,6 +38,7 @@ export function AILogDetails({ entry }: { entry: AILogEntry }) {
 }
 
 export function AIHistory({ log }: { log: readonly AILogEntry[] }) {
+  useLanguage()
   const list = useRef<HTMLOListElement>(null)
   const following = useRef(true)
   // Keep the newest step in view unless the user has scrolled up to review.
