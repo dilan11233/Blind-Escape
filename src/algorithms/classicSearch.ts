@@ -160,6 +160,10 @@ export class ClassicPlanner implements Planner {
     this.#strategy = strategy
   }
 
+  reset() {
+    this.#plan = []
+  }
+
   choose(belief: BeliefSummary, cooldown: number): AIAction {
     if (cooldown === 0) {
       this.#scanned = belief.locationCount

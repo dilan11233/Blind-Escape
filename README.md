@@ -151,7 +151,7 @@ The beam evaluates **O(4 × W × D)** action branches for width W and depth D. E
 on false door:
     charge penalty, reset cooldown and selections, record the encounter
     if the budget or restart limit ends the run, stop
-    relocate uniformly among eligible safe cells
+    relocate randomly among eligible safe cells, avoiding the previous spawn and the cell before the door
     retain the candidate false-door histories for the next scan
     initialize a fresh set of possible spawn locations
 ```

@@ -93,6 +93,16 @@ describe('Selectable planners', () => {
     }
   })
 
+  it.each([['bfs', 1], ['dfs', 0], ['astar', 1]] as const)('%s drops its old plan and searches again after a false exit', (algorithm, index) => {
+    // Bu labirentlerde sahte kapı olası çıkışları değiştirmez, eski plan bu yüzden sürüyordu
+    const config = DIFFICULTIES.nightmare
+    const maze = createMazes(config, index + 1, 1000)[index]
+    const { aiLog } = finishRun(new GameEngine(config, 'ai', { maze, algorithm, relocationSeed: index + 1 }))
+    const next = aiLog.filter((_, step) => aiLog[step - 1]?.event === 'false-exit')
+    expect(next.length).toBeGreaterThan(0)
+    for (const { action } of next) expect(action.search!.expanded).toBeGreaterThan(0)
+  })
+
   it('rematches on the same maze, start, and relocations', () => {
     const config = DIFFICULTIES.hard
     let falls = 0

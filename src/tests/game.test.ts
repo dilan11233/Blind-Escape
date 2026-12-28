@@ -227,6 +227,7 @@ describe('Belief State Search', () => {
       const planner = new BeamSearch(publicMaze)
       const engine = new GameEngine(config, 'ai', { maze, random: () => 0 })
       let position = maze.start
+      let spawn = maze.start
       for (let step = 0; step < config.budget * 2 && engine.view().status === 'playing'; step++) {
         const before = engine.view()
         const expected = planner.choose(belief.summary(), before.cooldown)
@@ -240,7 +241,7 @@ describe('Belief State Search', () => {
           const command = next.commands.at(-1)!
           if (next.restarts > before.restarts) {
             belief.restart(command)
-            position = randomRestart(maze, () => 0)
+            position = spawn = randomRestart(maze, () => 0, spawn, position)
           } else {
             belief.submit(command)
             position = moveTo(maze, position, command.direction)
@@ -320,6 +321,39 @@ describe('Random Restart', () => {
     }
   })
 
+  it('never reuses the previous spawn or the cell before the door while another safe cell exists', () => {
+    const safe = [...reachableCells(maze, maze.exit, new Set(maze.falseExits))].filter(cell => cell !== maze.exit)
+    for (const spawn of safe) for (const from of [spawn, 5, 50]) for (const value of [0, 0.5, 0.999999]) {
+      const cell = randomRestart(maze, () => value, spawn, from)
+      expect(safe).toContain(cell)
+      expect([spawn, from]).not.toContain(cell)
+    }
+    // Tek güvenli kare varsa o kullanılır
+    expect(randomRestart(snake(3, 7, [6]), () => 0, 7, 7)).toBe(7)
+  })
+
+  it('lands somewhere new on every consecutive restart and keeps the player moving', () => {
+    const settings: DifficultyConfig = { ...DIFFICULTIES.hard, budget: 300, penalty: 0, maxRestarts: 5 }
+    for (let seed = 0; seed < 40; seed++) {
+      const engine = new GameEngine(settings, 'player', { maze, relocationSeed: seed })
+      const random = generator(seed)
+      while (!engine.result()) {
+        if (engine.view().cooldown === 0) engine.scan()
+        else engine.move(DIRECTIONS[Math.floor(random() * 4)])
+      }
+      const { movements, restartHistory, position } = engine.result()!
+      let spawn = maze.start
+      for (const { afterCommand, door, destination } of restartHistory) {
+        expect(maze.falseExits).toContain(door)
+        expect(movements[afterCommand - 1].to).toBe(door)
+        if (destination === null) continue
+        expect([spawn, movements[afterCommand - 1].from, maze.exit, ...maze.falseExits]).not.toContain(destination)
+        expect(movements[afterCommand]?.from ?? position).toBe(destination)
+        spawn = destination
+      }
+    }
+  })
+
   it('deducts the penalty, clears predictions, and keeps the same maze', () => {
     const engine = new GameEngine(config, 'player', { maze, random: () => 0.999999 })
     const publicMaze = engine.view().maze
@@ -328,8 +362,11 @@ describe('Random Restart', () => {
     expect(engine.view().maze).toBe(publicMaze)
     expect(engine.view()).toMatchObject({ remaining: 89, cooldown: 2, restarts: 1, predictions: [], activeReport: null })
     expect(engine.result()).toBeNull()
+    // Yeni konum 6: başlangıç karesi (5) tekrar seçilmez
     engine.move('left')
-    expect(engine.result()).toMatchObject({ status: 'lost', reason: 'restarts', restarts: 2, remaining: 78, maze, position: 4 })
+    expect(engine.result()).toBeNull()
+    engine.move('left')
+    expect(engine.result()).toMatchObject({ status: 'lost', reason: 'restarts', restarts: 2, remaining: 77, maze, position: 4 })
   })
 
   it('preserves prior movement outcomes for the next scan and stops on a fatal penalty', () => {

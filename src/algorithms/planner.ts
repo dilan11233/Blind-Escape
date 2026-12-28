@@ -7,6 +7,8 @@ import type { BeliefSummary } from './beliefState'
 // Bütün algoritmaların uyduğu arayüz: inanç durumunu alır, sonraki eylemi döndürür
 export interface Planner {
   choose(belief: BeliefSummary, cooldown: number): AIAction
+  // Random Restart sonrası: eski konum için saklanan plan varsa bırakılır
+  reset?(): void
 }
 
 export interface PlannerRules {
