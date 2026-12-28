@@ -25,6 +25,7 @@ export class GameEngine {
   readonly #maze: Maze
   readonly #publicMaze: PublicMaze
   readonly #agent?: { belief: BeliefState; search: BeliefSearch }
+  readonly #hintBelief: BeliefState
   readonly #random: () => number
   readonly #now: () => number
   readonly #started: number
@@ -43,6 +44,8 @@ export class GameEngine {
 
   #predictions = new Map<number, Prediction>()
   #predictionSubmitted = false
+  #hintCharges = 2
+  #hintCandidates: number[] = []
   #actions: AIAction[] = []
   #log: AILogEntry[] = []
   #change: BeliefChange = { added: [], retained: [], eliminated: [] }
@@ -68,6 +71,7 @@ export class GameEngine {
       const added = this.#agent.belief.summary().candidates.map(({ cell }) => cell)
       this.#change = { added, retained: [], eliminated: [] }
     }
+    this.#hintBelief = new BeliefState(this.#publicMaze)
     this.#position = this.#maze.start
     this.#remaining = config.budget
     this.#cooldown = config.cooldown
@@ -92,6 +96,11 @@ export class GameEngine {
       marks: new Map(this.#marks),
       predictions: this.#selectedCells(),
       predictionSubmitted: this.#predictionSubmitted,
+      predictionSnapshots: [...this.#predictions.values()].sort((left, right) => left.scan - right.scan),
+      hint: {
+        charges: this.#hintCharges,
+        candidates: this.#hintCandidates.slice(),
+      },
       ai: summary && belief ? {
         hypothesisCount: summary.hypothesisCount,
         locationCount: summary.locationCount,
@@ -117,6 +126,16 @@ export class GameEngine {
     this.#predictionSubmitted = false
   }
 
+  useHint() {
+    if (this.#status !== 'playing' || this.mode !== 'player' || this.#hintCharges === 0) return
+    const candidates = this.#hintBelief.summary().candidates.map(candidate => candidate.cell)
+    this.#hintCandidates = [...new Set(candidates)].sort((left, right) => left - right)
+    this.#hintCharges--
+    this.#marks.clear()
+    for (const cell of this.#hintCandidates) this.#marks.set(cell, 'retained')
+    this.#predictionSubmitted = false
+  }
+
   submitPrediction() {
     if (!this.#activeReport || this.mode !== 'player' || this.#status !== 'playing') return
     const selected = this.#selectedCells().sort((a, b) => a - b)
@@ -136,7 +155,7 @@ export class GameEngine {
   }
 
   #move(direction: Direction) {
-    if (this.#status !== 'playing') return
+    if (this.#status !== 'playing' || this.#cooldown === 0) return
     if (!this.#predictionSubmitted) this.submitPrediction()
     this.#activeReport = null
     this.#predictionSubmitted = false
@@ -157,6 +176,7 @@ export class GameEngine {
       this.#finish('lost', 'budget')
     } else {
       this.#agent?.belief.submit(command)
+      this.#hintBelief.submit(command)
     }
   }
 
@@ -175,6 +195,7 @@ export class GameEngine {
     this.#position = randomRestart(this.#maze, this.#random)
     this.#restartHistory.push({ afterCommand, door, destination: this.#position })
     this.#agent?.belief.restart(command)
+    this.#hintBelief.restart(command)
   }
 
   scan(): void {
@@ -189,6 +210,7 @@ export class GameEngine {
     this.#activeReport = report
     this.#cooldown = this.config.cooldown
     this.#agent?.belief.observe(report)
+    this.#hintBelief.observe(report)
   }
 
   stepAI(): void {

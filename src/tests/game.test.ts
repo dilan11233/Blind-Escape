@@ -61,6 +61,20 @@ describe('DFS maze generation', () => {
 })
 
 describe('movement and observation boundary', () => {
+  it('locks movement after the configured number of commands until a scan', () => {
+    const engine = new GameEngine(DIFFICULTIES.easy, 'player', { maze: snake(5, 0) })
+    engine.move('right')
+    engine.move('right')
+    expect(engine.view().cooldown).toBe(0)
+    expect(engine.view().commands).toHaveLength(2)
+    engine.move('right')
+    expect(engine.view().commands).toHaveLength(2)
+    engine.scan()
+    expect(engine.view().cooldown).toBe(DIFFICULTIES.easy.cooldown)
+    engine.move('right')
+    expect(engine.view().commands).toHaveLength(3)
+  })
+
   it('renders actual wall topology and neutral selectable doors without exposing positions or door identities', () => {
     const maze = snake(10, 6, [0, 4])
     const alternate = { ...maze, start: 2, exit: 0, falseExits: [4, maze.exit] }

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { RotateCcw, TriangleAlert } from 'lucide-react'
+import { DoorOpen, MapPinned, RotateCcw, ScanLine, TriangleAlert } from 'lucide-react'
 import { AIBeliefGrid } from '../components/AIBeliefGrid'
 import { AIPanel } from '../components/AIPanel'
 import { BeliefGrid } from '../components/BeliefGrid'
@@ -9,9 +9,11 @@ import { Mascot } from '../components/Mascot'
 import { MovementControls } from '../components/MovementControls'
 import { MovementHistory } from '../components/MovementHistory'
 import { SensorPanel } from '../components/SensorPanel'
+import { ActionRail } from '../components/ActionRail'
 import { aiComment, playerComment } from '../config/mascot'
 import type { useGame } from '../state/useGame'
 import type { Direction } from '../types/game'
+import { t, useLanguage } from '../state/language'
 
 const arrows: Record<string, Direction> = {
   arrowup: 'up', arrowright: 'right', arrowdown: 'down', arrowleft: 'left',
@@ -19,11 +21,13 @@ const arrows: Record<string, Direction> = {
 }
 
 export function Game({ game }: { game: ReturnType<typeof useGame> }) {
+  useLanguage()
   const { view, perform, start, falling } = game
   const isPlayer = view?.mode === 'player'
   const disabled = falling || view?.status !== 'playing'
+  const movementDisabled = disabled || (isPlayer && view?.cooldown === 0)
   useEffect(() => {
-    if (!isPlayer || disabled) return
+    if (!isPlayer || movementDisabled) return
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing ||
           (event.target instanceof HTMLElement && event.target.closest('input:not([type="checkbox"]), select, textarea, [contenteditable]'))) return
@@ -34,31 +38,48 @@ export function Game({ game }: { game: ReturnType<typeof useGame> }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isPlayer, disabled, perform])
+  }, [isPlayer, movementDisabled, perform])
   if (!view) return null
+  const hasScan = view.reports.length > 0
+  const missionSteps = [
+    { label: t('locate'), detail: hasScan ? t('locateReady') : t('locateTodo'), icon: ScanLine, done: hasScan },
+    { label: t('deduce'), detail: view.predictions.length ? view.predictions.length + ' ' + t('deduceReady') : t('deduceTodo'), icon: MapPinned, done: view.predictions.length > 0 },
+    { label: t('escape'), detail: view.config.falseExits ? t('escapeRisk') : t('escapeTodo'), icon: DoorOpen, done: false },
+  ]
 
   return (
     <main className="shell contained game-page">
       <div className="page-heading game-heading">
         <div>
-          <span className="eyebrow"><span className="signal-dot" /> {isPlayer ? 'PLAYER MODE' : 'AI MODE'}</span>
-          <h1>{isPlayer ? 'In the dark' : 'Belief state search'}<span>.</span></h1>
-          <p>{isPlayer ? 'Find the real exit. Every command costs one move.' : 'Watch the agent work out where it might be, using the same map and sensor you get.'}</p>
+          <span className="eyebrow"><span className="signal-dot" /> {isPlayer ? t('playerMode') : t('aiMode')}</span>
+          <h1>{isPlayer ? t('inTheDark') : t('aiTitle')}<span>.</span></h1>
+          <p>{isPlayer ? t('findExit') : 'Watch the agent work out where it might be, using the same map and sensor you get.'}</p>
         </div>
         {isPlayer && <button className="button secondary small" onClick={() => start(view.config, view.mode)} disabled={falling}>
-          <RotateCcw size={16} /> Restart Game
+          <RotateCcw size={16} /> {t('restart')}
         </button>}
       </div>
+      <section className="mission-strip" aria-label={t('mission')}>
+        {missionSteps.map(({ label, detail, icon: Icon, done }, index) => (
+          <div className={'mission-step' + (done ? ' complete' : '')} key={label}>
+            <span className="mission-number">0{index + 1}</span>
+            <span className="mission-icon"><Icon size={18} /></span>
+            <div><strong>{label}</strong><small>{detail}</small></div>
+          </div>
+        ))}
+      </section>
+      <ActionRail view={view} />
       <GameStats view={view} />
       <Mascot className="mascot-row" line={isPlayer ? playerComment(view) : aiComment(view)} />
       <div className="game-layout">
         {isPlayer ? <BeliefGrid view={view} disabled={disabled}
           toggle={(cell, mark) => perform(engine => engine.togglePrediction(cell, mark))}
           clear={() => perform(engine => engine.clearPredictions())}
+            hint={() => perform(engine => engine.useHint())}
           submit={() => perform(engine => engine.submitPrediction())} />
           : <AIBeliefGrid view={view} />}
         <div className="game-side">
-          {isPlayer ? <MovementControls disabled={disabled} move={direction => perform(engine => engine.move(direction))} />
+          {isPlayer ? <MovementControls disabled={movementDisabled} scanRequired={isPlayer && view.cooldown === 0} move={direction => perform(engine => engine.move(direction))} />
           : <AIPanel game={game} disabled={disabled} />}
           <SensorPanel view={view} disabled={disabled} scan={() => perform(engine => engine.scan())} />
         </div>

@@ -1,6 +1,7 @@
 import { Crosshair, DoorOpen, EyeOff } from 'lucide-react'
 import { isOpen } from '../engine/movement'
 import type { GameView } from '../types/game'
+import { t, useLanguage } from '../state/language'
 
 const states = {
   added: { mark: '+', label: 'newly possible' },
@@ -11,6 +12,7 @@ const states = {
 
 /** Overlays the agent's belief state on the public maze map. */
 export function AIBeliefGrid({ view }: { view: GameView }) {
+  useLanguage()
   const { maze } = view
   const { size } = maze
   const doors = new Set(maze.doors)
@@ -20,7 +22,7 @@ export function AIBeliefGrid({ view }: { view: GameView }) {
     for (const cell of view.ai?.change[state] ?? []) cells[cell] = state
   }
   return <section className="panel belief-panel">
-    <div className="panel-heading"><h2><Crosshair size={18} /> AI belief state</h2><span className="mono dim">{size} × {size}</span></div>
+    <div className="panel-heading"><h2><Crosshair size={18} /> {t('aiTitle')}</h2><span className="mono dim">{size} × {size}</span></div>
     <p className="belief-count"><strong>{count}</strong> possible {count === 1 ? 'position' : 'positions'}</p>
     <div className="maze-grid belief-grid" role="group" aria-label="AI belief state"
       style={{ gridTemplateColumns: 'repeat(' + size + ', minmax(0, 1fr))' }}>
