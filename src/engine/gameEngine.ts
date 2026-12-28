@@ -220,9 +220,11 @@ export class GameEngine {
       this.#finish('lost', restartExceeded ? 'restarts' : 'budget')
       return
     }
-    this.#position = randomRestart(this.#maze, this.#relocate)
+    const previousSpawn = this.#restartHistory.at(-1)?.destination ?? this.#maze.start
+    this.#position = randomRestart(this.#maze, this.#relocate, previousSpawn, this.#movements.at(-1)!.from)
     this.#restartHistory.push({ afterCommand, door, destination: this.#position })
     this.#agent?.belief.restart(command)
+    this.#agent?.search.reset?.()
     this.#hintBelief.restart(command)
   }
 
