@@ -1,23 +1,29 @@
-import { ArrowRight, Flag, Grid2X2, Repeat2, Trophy, TriangleAlert } from 'lucide-react'
+// Sonuç ekranı: gerçek yol, kapılar, puan ve algoritma karşılaştırması
+import { ArrowRight, Grid2X2, Repeat2 } from 'lucide-react'
 import { useState } from 'react'
-import { DIFFICULTIES } from '../config/difficulty'
+import laugh from '../assets/knight/laugh.svg'
+import { Door, OpeningDoor } from '../components/Door'
+import { Embers } from '../components/DungeonScene'
+import { mazeStyle } from '../components/mazeStyle'
+import { Particles } from '../components/Particles'
+import hall from '../assets/scene/hall.svg'
+import skull from '../assets/scene/skull.svg'
+import trophy from '../assets/scene/trophy.svg'
+import { AttemptComparison } from '../components/Attempts'
+import { ALGORITHMS } from '../config/algorithms'
 import { isOpen } from '../engine/movement'
 import { AIHistory } from '../components/AIHistory'
+import { RunMetrics } from '../components/RunMetrics'
 import { Mascot } from '../components/Mascot'
 import { resultComment } from '../config/mascot'
-import type { GameMode, GameResult } from '../types/game'
-import { t, useLanguage } from '../state/language'
+import type { AlgorithmId, GameMode, GameResult } from '../types/game'
+import { say, t, useLanguage } from '../state/language'
 
 function labelCell(cell: number, size: number) {
-  return 'R' + (Math.floor(cell / size) + 1) + ' C' + (cell % size + 1)
+  return say('S', 'R') + (Math.floor(cell / size) + 1) + say(' K', ' C') + (cell % size + 1)
 }
 
-function formatDuration(duration: number) {
-  const seconds = Math.floor(duration)
-  const minutes = Math.floor(seconds / 60)
-  return minutes ? minutes + 'm ' + seconds % 60 + 's' : seconds + 's'
-}
-
+// Gerçek rotayı çizer, kesikli çizgiler yeniden başlamalardır
 function MovementPath({ result: { maze, movements, restartHistory } }: { result: GameResult }) {
   const point = (cell: number) => (cell % maze.size + 0.5) + ',' + (Math.floor(cell / maze.size) + 0.5)
   const destinations = new Map(restartHistory.map(event => [event.afterCommand, event]))
@@ -36,6 +42,7 @@ function MovementPath({ result: { maze, movements, restartHistory } }: { result:
   </svg>
 }
 
+// Labirentin açılmış hali: gerçek çıkış, sahte kapılar, gezilen kareler
 function MazeReveal({ result }: { result: GameResult }) {
   useLanguage()
   const [selectedScan, setSelectedScan] = useState(0)
@@ -50,27 +57,27 @@ function MazeReveal({ result }: { result: GameResult }) {
         {predictions.length > 0 && <label className="snapshot-select">{t('view')}
           <select value={selectedScan} onChange={event => setSelectedScan(Number(event.target.value))}>
             <option value={0}>{t('fullRun')}</option>
-            {predictions.map(prediction => <option value={prediction.scan} key={prediction.scan}>Scan {prediction.scan}</option>)}
+            {predictions.map(prediction => <option value={prediction.scan} key={prediction.scan}>{t('scan')} {prediction.scan}</option>)}
           </select>
         </label>}
       </div>
       <p className="panel-copy">{snapshot
         ? t('scan') + ' ' + snapshot.scan + ' · ' + t('actualLocation') + ' ' + labelCell(snapshot.actual, maze.size) + ' · ' + Math.round(snapshot.accuracy * 100) + '% ' + t('accuracy')
         : t('finalLocation') + ' ' + labelCell(position, maze.size) + ' · ' + t('mazeTrace')}</p>
-      <div className="reveal-map"><div className="maze-grid reveal-grid" role="group" aria-label="Revealed maze" style={{ gridTemplateColumns: 'repeat(' + maze.size + ', 1fr)' }}>
+      <div className="reveal-map"><div className="maze-grid reveal-grid" role="group" aria-label={t('mazeReveal')} style={mazeStyle(maze.size)}>
         {maze.openings.map((_, cell) => {
           const state = cell === maze.exit ? 'exit' : maze.falseExits.includes(cell) ? 'false' : cell === maze.start ? 'start' : ''
           const found = result.status === 'won' && cell === maze.exit
           const actual = position === cell
           const marked = selected.has(cell)
           const crossed = !snapshot && visited.has(cell)
-          const description = [labelCell(cell, maze.size), state === 'false' ? 'false exit' : state, actual ? snapshot ? 'actual position' : 'final position' : '',
-            marked ? 'predicted' : '', crossed ? 'visited' : ''].filter(Boolean).join(', ')
+          const description = [labelCell(cell, maze.size), state && t(state === 'false' ? 'falseExit' : state), actual ? snapshot ? t('actualLocation') : t('finalPosition') : '',
+            marked ? t('predicted') : '', crossed ? t('visited') : ''].filter(Boolean).join(', ')
           return <div key={cell} title={description} aria-label={description} role="img" className={[
             'maze-cell', 'reveal-cell', state, found ? 'found-exit' : '', actual ? 'actual' : '', marked ? 'marked' : '', crossed ? 'crossed' : '',
             isOpen(maze, cell, 'up') ? '' : 'border-up', isOpen(maze, cell, 'left') ? '' : 'border-left',
           ].filter(Boolean).join(' ')}>
-            {state === 'exit' ? <Flag size="60%" /> : state === 'false' ? '×' : actual ? '●' : state === 'start' ? 'S' : crossed ? '·' : null}
+            {found ? <img src={laugh} alt="" draggable={false} /> : state === 'exit' || state === 'false' ? <Door /> : actual ? '●' : state === 'start' ? 'S' : crossed ? '·' : null}
           </div>
         })}
       </div>
@@ -85,31 +92,42 @@ function MazeReveal({ result }: { result: GameResult }) {
   )
 }
 
-export function Results({ result, replay, statistics }: {
+export function Results({ result, replay, statistics, attempts, tryAlgorithm }: {
   result: GameResult
   replay: (mode: GameMode) => void
   statistics: () => void
+  attempts: readonly GameResult[]
+  tryAlgorithm: (algorithm: AlgorithmId) => void
 }) {
-  useLanguage()
+  const language = useLanguage()
   const won = result.status === 'won'
-  const items = [
-    [t('totalSteps'), result.commands], [t('successfulMoves'), result.successes], [t('wallCollisions'), result.collisions],
-    [t('sensorActivations'), result.scans], [t('randomRestarts'), result.restarts], [t('completionTime'), formatDuration(result.durationSeconds)],
-    [t('finalScore'), result.score.toLocaleString()], [t('predictionAccuracy'), result.mode === 'ai' ? '—' : (result.accuracy * 100).toFixed(1) + '%'],
-  ]
   const falls = new Map(result.restartHistory.map(event => [event.afterCommand, event]))
   return (
     <main className="shell contained results-page">
-      <div className="page-heading">
-        <span className={'eyebrow' + (won ? '' : ' wall-text')}>{won ? <Trophy size={16} /> : <TriangleAlert size={16} />}
-          {won ? t('victory') : t('defeat')} · {DIFFICULTIES[result.difficulty].label.toUpperCase()} · {result.mode.toUpperCase()}
+      {won && <Particles kind="rain" />}
+      <section className={'result-hero scene-dark' + (won ? '' : ' lost')}>
+        <div className="result-copy">
+        <span className={'eyebrow' + (won ? '' : ' wall-text')}><img src={won ? trophy : skull} width={34} height={34} alt="" />
+          {won ? t('victory') : t('defeat')} · {t(result.difficulty).toLocaleUpperCase(language)} · {result.mode === 'ai' ? t('aiMode') : t('playerMode')}
+          {result.algorithm && ' · ' + ALGORITHMS[result.algorithm].name}
         </span>
         <h1>{won ? result.mode === 'ai' ? t('aiEscaped') : t('youEscaped') : t('lostInDark')}<span>.</span></h1>
         <p>{won ? t('victoryText')
           : result.reason === 'restarts' ? t('defeatRestartText') : t('defeatBudgetText')}</p>
-      </div>
-      <Mascot className="mascot-row" motion={won ? 'bounce' : 'float'} line={resultComment(result)} />
-      <div className="result-metrics">{items.map(([label, value]) => <div className="panel result-metric" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+        <div className="flex flex-wrap gap-3">
+          <button className="button primary" onClick={() => replay(result.mode)}><Repeat2 size={17} /> {t('playAgain')}</button>
+          <button className="button secondary" onClick={statistics}>{t('viewStatistics')} <ArrowRight size={16} /></button>
+        </div>
+        </div>
+        <div className="result-stage">
+          <img className="scene-hall" src={hall} alt="" />
+          {won ? <OpeningDoor /> : <span className="opening-door"><Door /></span>}
+          {won && <Embers />}
+          <Mascot motion={won ? 'bounce' : 'float'} line={resultComment(result)} />
+        </div>
+      </section>
+      <RunMetrics result={result} />
+      {result.mode === 'ai' && <AttemptComparison attempts={attempts} latest={result} tryAlgorithm={tryAlgorithm} />}
       <div className="result-layout">
         <MazeReveal result={result} />
         <section className="panel history-panel">
@@ -118,7 +136,7 @@ export function Results({ result, replay, statistics }: {
             {result.movements.map(move => {
               const fall = falls.get(move.number)
               return <li key={move.number}>
-                <span className="mono dim">#{move.number}</span><div><b className="capitalize">{move.direction}</b>
+                <span className="mono dim">#{move.number}</span><div><b>{t(move.direction)}</b>
                   <p>{labelCell(move.from, result.maze.size)} → {labelCell(move.to, result.maze.size)}</p>
                   {fall && <p className="wall-text">{fall.destination === null
                     ? t('falseExitReplay') + ' · ' + t('runTerminated')
@@ -131,10 +149,6 @@ export function Results({ result, replay, statistics }: {
         </section>
       </div>
       {result.aiLog.length > 0 && <div className="history-grid"><AIHistory log={result.aiLog} /></div>}
-      <div className="page-actions flex flex-wrap gap-3">
-        <button className="button primary" onClick={() => replay(result.mode)}><Repeat2 size={17} /> {t('playAgain')}</button>
-        <button className="button secondary" onClick={statistics}>{t('viewStatistics')} <ArrowRight size={16} /></button>
-      </div>
     </main>
   )
 }

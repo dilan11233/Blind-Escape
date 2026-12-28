@@ -1,8 +1,9 @@
+// Oyun kuralları, inanç durumu ve gizli bilgi testleri
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { BeliefState } from '../algorithms/beliefState'
-import { BeliefSearch } from '../algorithms/beliefSearch'
+import { BeamSearch } from '../algorithms/beamSearch'
 import { generateMaze, reachableCells, validateMaze } from '../algorithms/mazeGenerator'
 import { randomRestart } from '../algorithms/randomRestart'
 import { BeliefGrid } from '../components/BeliefGrid'
@@ -223,7 +224,7 @@ describe('Belief State Search', () => {
       const maze = generateMaze(config, generator(77))
       const publicMaze = topology(maze)
       const belief = new BeliefState(publicMaze)
-      const planner = new BeliefSearch(publicMaze)
+      const planner = new BeamSearch(publicMaze)
       const engine = new GameEngine(config, 'ai', { maze, random: () => 0 })
       let position = maze.start
       for (let step = 0; step < config.budget * 2 && engine.view().status === 'playing'; step++) {

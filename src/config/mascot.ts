@@ -1,3 +1,4 @@
+// Şövalyenin duruma göre söylediği cümleler
 import type { MascotPose } from '../components/Mascot'
 import type { GameResult, GameView } from '../types/game'
 import { t } from '../state/language'
@@ -7,11 +8,9 @@ export interface MascotLine {
   text: string
 }
 
-export const WELCOME: MascotLine = { pose: 'hero', text: t('mascotWelcome') }
-export const HELP: MascotLine = { pose: 'wave', text: t('mascotHelp') }
 export const README_INTRO: MascotLine = { pose: 'think', text: 'Curious what happens behind the walls? It’s all in here.' }
 
-/** Uses only the agent's own log, so a comment cannot reveal hidden state. */
+// Yalnızca Kâhin'in günlüğüne bakar, gizli bilgi sızdırmaz
 export function aiComment(view: GameView): MascotLine {
   const last = view.ai?.log.at(-1)
   if (!last) return { pose: 'wave', text: t('aiNotStarted') }
@@ -23,12 +22,12 @@ export function aiComment(view: GameView): MascotLine {
   return { pose: 'run', text: t('aiExploring') }
 }
 
-/** Reacts only to what the player can already see, never to hidden results. */
+// Yalnızca oyuncunun gördüğü bilgilere tepki verir
 export function playerComment(view: GameView): MascotLine {
   const { commands, activeReport, cooldown, config, remaining, restarts } = view
   if (activeReport) return { pose: 'think', text: t('mascotScan') }
   if (!commands.length) return { pose: 'wave', text: t('mascotPlayerHidden') }
-  // Only a restart leaves a fully drained sensor without a live scan.
+  // Etkin tarama yokken sensör tamamen boşsa yeniden başlama olmuştur
   if (restarts > 0 && cooldown === config.cooldown) return { pose: 'surprised', text: t('mascotFakeExit') }
   if (remaining <= config.budget * 0.2) return { pose: 'sad', text: t('mascotMovesLow') }
   if (cooldown === 0) return { pose: 'sly', text: t('mascotSensorReady') }

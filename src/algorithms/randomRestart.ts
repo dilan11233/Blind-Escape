@@ -1,3 +1,4 @@
+// Sahte kapıdan sonra güvenli, rastgele bir kareye taşır (Random Restart)
 import type { Maze } from '../types/game'
 import { randomItem, reachableCells } from './mazeGenerator'
 

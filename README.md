@@ -1,6 +1,8 @@
 # Blind Escape — Where Am I?
 
-Blind Escape is a browser-based maze game for an Artificial Intelligence course. It demonstrates reasoning under partial observability. The player or an autonomous agent knows the maze and all door locations. The challenge is to infer the current position and find the real exit using a movement budget and intermittent local observations.
+Blind Escape is a browser-based maze game for an Artificial Intelligence course. It demonstrates reasoning under partial observability. The player or an autonomous AI agent, called the Oracle (Kâhin in Turkish), knows the maze and all door locations. The challenge is to infer the current position and find the real exit using a movement budget and intermittent local observations.
+
+A question-by-question guide to the code, in Turkish, is in [docs/SUNUM_REHBERI.md](docs/SUNUM_REHBERI.md).
 
 ## Run locally
 
@@ -19,15 +21,15 @@ npm run build     # type-check, then write the production build to dist/
 npm run preview   # serve the production build locally
 ```
 
-Any static web server can serve `dist/`. The game uses React, TypeScript, Vite, Tailwind CSS, Framer Motion, and Lucide React, with no backend. Completed-run statistics and the chosen theme are stored in the current browser using LocalStorage.
+Any static web server can serve `dist/`. The game uses React, TypeScript, Vite, Tailwind CSS, Framer Motion, and Lucide React, with no backend. The chosen theme and language are stored in the current browser using LocalStorage. Statistics cover only the current round, meaning the finished runs on the current maze, and are not stored.
 
 ## Game rules
 
 - The maze shows all walls, passages, and doors. Door markers look identical and the current position stays hidden during play.
 - Submit moves with the direction pad, arrow keys, or WASD. Each command spends a point, including collisions.
 - When the sensor is charged, it reports the four adjacent walls and every movement outcome since the last scan. The next command clears the live radar. Prior reports stay in the log.
-- In Player Mode, select any cells on the maze that could be your current location. Purple marks indicate your selections. You can save the snapshot after a scan or let the next command save the latest selection. The results screen reveals the true final position, door identities, and movement replay. It also compares each scan prediction with the location at that scan.
-- In AI Mode, start, pause, resume, step through, or restart the agent, at 0.5x, 1x, 2x, or 4x speed (one action every 3, 1.5, 0.75, or 0.375 seconds). The screen shows the maze with the agent's belief state drawn on top, sensor reports, and a log with the reason and belief change for every action. The true position and the real exit stay hidden until the results screen, which also draws the actual path.
+- In Player Mode, select any cells on the maze that could be your current location. Each cell can be marked as possible, likely, or excluded. You can save the snapshot after a scan or let the next command save the latest selection. The results screen reveals the true final position, door identities, and movement replay. It also compares each scan prediction with the location at that scan.
+- In Oracle Mode, start, pause, resume, step through, or restart the Oracle, at 0.5x, 1x, 2x, or 4x speed (one action every 3, 1.5, 0.75, or 0.375 seconds). The screen shows the maze with the agent's belief state drawn on top, sensor reports, and a log with the reason and belief change for every action. The true position and the real exit stay hidden until the results screen, which also draws the actual path.
 - The real exit wins immediately, including on the last point. A false exit charges the restart penalty and counts toward the restart limit. Budget exhaustion or exceeding the restart limit ends the run.
 
 | Difficulty | Maze | Commands per scan | Moves | Real / false exits | Restart penalty | Restarts allowed |
@@ -47,13 +49,13 @@ A prediction earns `1 / number of selected cells` if it includes the true cell a
 
 **Partial observation.** A sensor report reveals the neighboring walls and the success bit of previous commands. It supplies no absolute coordinates. The player's checkboxes are an independent manual belief state and never change the engine or the AI's hypotheses. The engine exposes the final position, door identities, and true trajectory through its results interface after termination.
 
-**AI Mode display.** After each step, the engine compares the agent's belief state before and after the action and publishes added and retained cells. Moves can vacate cells or bring several histories to the same cell. Only scans mark eliminated positions and increase the count of rejected histories. At the start and after each restart, every possible cell counts as added.
+**Oracle Mode display.** After each step, the engine compares the agent's belief state before and after the action and publishes added and retained cells. Moves can vacate cells or bring several histories to the same cell. Only scans mark eliminated positions and increase the count of rejected histories. At the start and after each restart, every possible cell counts as added.
 
 ## Interface
 
 - **Theme.** `src/state/theme.ts` follows the system theme until the user picks one with the header toggle. The choice is saved under `blind-escape.theme.v1`. Colors are CSS variables at the top of `src/styles.css`.
-- **Mascot.** `src/components/Mascot.tsx` shows Puff with a line of dialogue from `src/config/mascot.ts`. Its poses are in `src/assets/mascot/`, and replacing a file changes that pose.
-- **In-game README.** `src/pages/Readme.tsx` explains the game and the agent. Its difficulty table reads the live configuration.
+- **Mascot.** `src/components/Mascot.tsx` shows the Lantern Knight with a line of dialogue from `src/config/mascot.ts`. Its poses are in `src/assets/knight/`, and replacing a file changes that pose.
+- **In-game README.** `src/pages/Readme.tsx` explains the game, the Oracle, and the dungeon theme. Its difficulty table reads the live configuration.
 
 ## Algorithms
 
@@ -96,9 +98,36 @@ on scan:
 
 With N cells and G public doors, spawn preprocessing takes **O(G × N)** time and **O(N)** space for the configured door limit. Each command visits at most N distinct current trajectories because the transition is deterministic from each possible spawn. Its work is linear in the number of traces, with up to **O(N × K)** worst-case time and space if trace strings of length K are fully copied. A scan compares one outcome trace per episode and the adjacent walls of surviving cells. The tracker never enumerates wall layouts.
 
+### Selectable planners
+
+In Oracle Mode you choose the algorithm that picks each move from the Oracle panel on the game screen. `src/algorithms/registry.ts` creates it. All planners receive the same belief state and scan whenever the sensor is ready, so only the search differs.
+
+The maze is a tree with exactly one route between two cells. A search on the map alone would therefore return the same route whichever algorithm ran it. The classic algorithms search the belief space instead:
+
+- **State:** the set of cells the agent could be in.
+- **Action:** a direction, applied to every candidate cell at once.
+- **Goal:** the empty set. A candidate leaves the set when it reaches a possible exit.
+- **Cost:** 1 per move, plus the share of candidates blocked by a wall, plus 5 times the share that enters a door known to be false. BFS counts moves only.
+
+| Algorithm | File | How it chooses |
+| --- | --- | --- |
+| Beam Search (default) | `beamSearch.ts` | Best 6 plans, up to 3 moves ahead, scored by information gain and progress |
+| AND-OR Search | `andOrSearch.ts` | OR nodes choose a move, AND nodes branch on scan reports, 4 moves deep, lowest expected cost |
+| A* | `classicSearch.ts` | `f = g + h`, where `h` is the distance of the farthest candidate from an exit (admissible) |
+| BFS | `classicSearch.ts` | Shallowest plan first |
+| DFS | `classicSearch.ts` | Deepest plan first, with repeated states skipped |
+
+The classic searches stop after 1,500 expanded nodes. If no goal was found, they follow the partial plan with the lowest total distance, so BFS and A* are optimal only when a search finishes. A plan is kept until a scan eliminates a position or a false exit is entered.
+
+Constraint propagation is not a separate choice. Every planner relies on it, because each scan removes the candidates that conflict with the reported walls and move outcomes.
+
+### Comparing algorithms
+
+Comparison happens through your own runs. After an Oracle run, the results screen lets you try another algorithm on the same maze, with the same starting cell and the same sequence of random relocations. Every run you finish on that maze is added to a side-by-side comparison of routes, moves, collisions, scans, expanded nodes, and peak waiting nodes. While a later run plays, the Runs tab beside the maze shows it next to the earlier ones. Switching the algorithm during a run also restarts the same maze. A new maze clears the comparison.
+
 ### Bounded belief state search
 
-`src/algorithms/beliefSearch.ts` simulates the current candidate histories on the public map. It uses a breadth-first traversal from possible real doors to estimate route progress. Door identities used as possible goals come from public belief evidence.
+`src/algorithms/beamSearch.ts` is the default planner. It simulates the current candidate histories on the public map. It uses a breadth-first traversal from possible real doors to estimate route progress. Door identities used as possible goals come from public belief evidence.
 
 ```text
 if the sensor is ready, scan
@@ -129,18 +158,21 @@ on false door:
 
 A restart flood fill takes **O(N)** time and space. It is a game event that relocates the player, with no optimization objective or hill-climbing procedure.
 
-Future planners must use the same public map and belief inputs as Beam Search. MCTS can sample hypothetical positions from the belief state and simulate movements on the known map. The engine’s position, movement results, real door and relocation destinations stay private.
-
 ## AI limitations
 
 - The tracker tests door assignments using public spawn and encounter rules. It does not weight them by the maze generator’s door-placement distribution.
 - Planning uses a bounded heuristic search. Ambiguous observations or door identities can lead to a long route or a lost run, especially on Nightmare.
 - The browser owns the entire game simulation. The separation is an application-level observation boundary for the UI and AI.
 
-## Code and verification
+## Project structure
 
-- `src/algorithms/` contains maze generation, belief tracking, belief search, and relocation.
-- `src/engine/` resolves movement, observations, lifecycle, and scoring.
-- `src/config/`, `src/state/`, `src/components/`, and `src/pages/` hold difficulty settings, session and statistics state, UI components, and screens.
-- `src/assets/` holds the mascot artwork.
-- `src/tests/` covers the AI step log, connectivity, public maze rendering, hidden state and outcomes, deterministic belief transitions, scan filtering across relocations, AI isolation, penalties, scoring, and terminal conditions.
+| Folder | Contents |
+| --- | --- |
+| `src/algorithms/` | Maze generation, belief state, the five search algorithms, random restart |
+| `src/engine/` | Game rules: movement, sensor, scoring, and the run itself |
+| `src/config/` | Difficulty settings, algorithm names, mascot lines |
+| `src/state/` | React state for the game, language, and theme |
+| `src/pages/` | One file per screen |
+| `src/components/` | Maze maps, panels, and animations used by the screens |
+| `src/assets/` | Knight, door, and dungeon drawings, and two fonts (Cinzel and Alegreya Sans, both OFL) |
+| `src/tests/` | Game rules, search algorithms, and Oracle Mode tests |

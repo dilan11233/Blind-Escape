@@ -1,9 +1,9 @@
+// Koyu/açık tema seçimi
 import { useSyncExternalStore } from 'react'
 
-export type Theme = 'light' | 'dark'
-// index.html repeats this key and the lookup below so the first paint is correct.
+type Theme = 'light' | 'dark'
+// index.html aynı anahtarı kullanır
 const STORAGE_KEY = 'blind-escape.theme.v1'
-const THEME_COLOR = { dark: '#080c0d', light: '#f3f7f5' }
 const listeners = new Set<() => void>()
 
 function savedTheme(): Theme | null {
@@ -21,11 +21,10 @@ function currentTheme(): Theme {
 
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
   listeners.forEach(listener => listener())
 }
 
-/** Applies the saved theme, or follows the system until the user picks one. */
+// Kayıtlı temayı uygular, yoksa sistem temasını izler
 export function initTheme() {
   const system = window.matchMedia('(prefers-color-scheme: light)')
   const sync = () => apply(savedTheme() ?? (system.matches ? 'light' : 'dark'))
@@ -39,7 +38,7 @@ export function toggleTheme() {
   try {
     localStorage.setItem(STORAGE_KEY, next)
   } catch {
-    // The theme still changes for this visit when storage is unavailable.
+    // Depolama kapalıysa tema yalnızca bu ziyaret için değişir
   }
   apply(next)
 }

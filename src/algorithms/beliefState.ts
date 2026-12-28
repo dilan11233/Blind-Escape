@@ -1,10 +1,11 @@
+// İnanç durumu (belief state): ajanın bulunabileceği karelerin takibi
 import type { Command, PublicMaze, SensorReport } from '../types/game'
 import { DIRECTIONS } from '../types/game'
 import { isOpen, moveTo } from '../engine/movement'
 import { reachableCells } from './mazeGenerator'
 
-// A cell can collect several traces. Each trace carries a bit set of the
-// public doors that could be the real exit under that history.
+// Bir kareye birden çok geçmişle gelinebilir. Her geçmişin yanında, o geçmişe
+// göre hangi kapıların gerçek çıkış olabileceği bit kümesi olarak tutulur.
 type Histories = Map<string, number>
 type Candidates = Map<number, Histories>
 
@@ -45,8 +46,8 @@ export class BeliefState {
     this.#maze = maze
     this.#doorMasks = new Map(maze.doors.map((door, index) => [door, 1 << index]))
 
-    // The real door is unknown. For each possible assignment, the same
-    // door-free reachability rule applies to the initial spawn and restarts.
+    // Gerçek kapı bilinmediği için her kapı sırayla gerçek varsayılır ve
+    // ona başka kapıdan geçmeden ulaşabilen kareler başlangıç adayı olur.
     for (const [door, bit] of this.#doorMasks) {
       const excluded = new Set(maze.doors.filter(other => other !== door))
       for (const cell of reachableCells(maze, door, excluded)) {
@@ -65,13 +66,14 @@ export class BeliefState {
     return candidates
   }
 
+  // Bütün adayları komutun yönünde ilerletir
   #advance(command: Command, fell: boolean): Candidates {
     const next: Candidates = new Map()
     for (const [cell, histories] of this.#candidates) {
       const destination = moveTo(this.#maze, cell, command.direction)
       const door = this.#doorMasks.get(destination) ?? 0
-      // Entering any door ends the current trajectory. Continued play without
-      // a door event therefore rules out every trajectory that entered one.
+      // Kapıya girmek hamleyi bitirir. Kapı olayı olmadıysa kapıya giren
+      // adaylar elenir.
       if (Boolean(door) !== fell) continue
       const outcomes = next.get(destination) ?? new Map()
       const outcome = destination === cell ? '0' : '1'
@@ -84,11 +86,13 @@ export class BeliefState {
     return next
   }
 
+  // Normal hamleden sonra güncelleme
   submit(command: Command) {
     this.#candidates = this.#advance(command, false)
     this.#summary = undefined
   }
 
+  // Sahte kapıya düşüldükten sonra: o kapı gerçek olamaz, adaylar baştan kurulur
   restart(command: Command) {
     const exitsByHistory: Histories = new Map()
     let possibleExits = 0
@@ -104,6 +108,7 @@ export class BeliefState {
     this.#summary = undefined
   }
 
+  // Tarama gelince uyuşmayan adayları eler (kısıt kontrolü)
   observe(report: SensorReport) {
     const before = this.summary().hypothesisCount
     let possibleExits = -1
@@ -127,6 +132,7 @@ export class BeliefState {
     this.#summary = undefined
   }
 
+  // Algoritmalara verilen özet
   summary(): BeliefSummary {
     if (this.#summary) return this.#summary
     let hypothesisCount = 0

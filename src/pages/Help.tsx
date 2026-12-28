@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Cpu, Footprints, Grid2X2, Radar, TriangleAlert } from 'lucide-react'
+// Nasıl oynanır sayfası
+import { ArrowLeft, ArrowRight, Eye, Footprints, Grid2X2, Radar, TriangleAlert } from 'lucide-react'
 import { Mascot } from '../components/Mascot'
 import type { GameMode } from '../types/game'
 import { t, useLanguage } from '../state/language'
@@ -10,7 +11,7 @@ export function Help({ back, play }: { back: () => void; play: (mode: GameMode) 
     { icon: Radar, title: t('activateSensor'), text: t('activateSensorText') },
     { icon: Grid2X2, title: t('predictLocation'), text: t('predictLocationText') },
     { icon: TriangleAlert, title: t('falseDoors'), text: t('falseDoorsText') },
-    { icon: Cpu, title: t('observeAI'), text: t('observeAIText') },
+    { icon: Eye, title: t('observeAI'), text: t('observeAIText') },
   ]
   return <main className="shell contained help-page">
     <button className="text-button back" onClick={back}><ArrowLeft size={16} /> {t('home')}</button>

@@ -1,3 +1,4 @@
+// Kâhin modu ekranı ve karar günlüğü testleri
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -41,6 +42,16 @@ describe('AI Mode map', () => {
     const starts = [...reachableCells(swapped, swapped.exit, new Set(swapped.falseExits))].filter(cell => cell !== swapped.exit)
     expect(render({ ...swapped, start: starts.includes(reachable) ? reachable : starts[0] })).toBe(html)
   })
+})
+
+it('opens a door only when the escape is celebrated', () => {
+  const maze = generateMaze(DIFFICULTIES.hard, generator(21))
+  const view = new GameEngine(DIFFICULTIES.hard, 'ai', { maze }).view()
+  const render = (party: { cell: number; style: number } | null) => renderToStaticMarkup(createElement(AIBeliefGrid, { view, party }))
+  expect(render(null)).not.toContain('door-party')
+  const styles = [0, 1, 2, 3].map(style => render({ cell: maze.exit, style }))
+  for (const html of styles) expect(html.match(/door-party/g)).toHaveLength(1)
+  expect(new Set(styles).size).toBe(4)
 })
 
 describe('Player Mode mascot', () => {

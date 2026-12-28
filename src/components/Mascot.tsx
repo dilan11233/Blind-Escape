@@ -1,14 +1,15 @@
-import hero from '../assets/mascot/hero.webp'
-import laugh from '../assets/mascot/laugh.webp'
-import run from '../assets/mascot/run.webp'
-import sad from '../assets/mascot/sad.webp'
-import sly from '../assets/mascot/sly.webp'
-import surprised from '../assets/mascot/surprised.webp'
-import think from '../assets/mascot/think.webp'
-import wave from '../assets/mascot/wave.webp'
+// Fener Şövalyesi ve konuşma balonu
+import hero from '../assets/knight/hero.svg'
+import laugh from '../assets/knight/laugh.svg'
+import run from '../assets/knight/run.svg'
+import sad from '../assets/knight/sad.svg'
+import sly from '../assets/knight/sly.svg'
+import surprised from '../assets/knight/surprised.svg'
+import think from '../assets/knight/think.svg'
+import wave from '../assets/knight/wave.svg'
 import type { MascotLine } from '../config/mascot'
 
-// Poses cut from the Puff character sheet. Replace a file to change a pose.
+// Her ruh hali için bir çizim
 const poses = { hero, laugh, run, sad, sly, surprised, think, wave }
 export type MascotPose = keyof typeof poses
 
@@ -18,7 +19,7 @@ export function Mascot({ line, className = '', motion = 'float' }: {
   motion?: 'float' | 'bounce'
 }) {
   return <div className={'mascot ' + className}>
-    <img key={line.pose} className={'mascot-' + motion} src={poses[line.pose]} alt="Puff, the fuzzy green mascot" draggable={false} />
+    <img key={line.pose} className={'mascot-' + motion} src={poses[line.pose]} alt="" draggable={false} />
     <p className="mascot-bubble">{line.text}</p>
   </div>
 }

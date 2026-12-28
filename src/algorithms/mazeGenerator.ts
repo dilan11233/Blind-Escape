@@ -1,3 +1,4 @@
+// Labirent üretimi: rastgele DFS + geri izleme, kapı ve başlangıç yerleşimi
 import { DIRECTIONS } from '../types/game'
 import type { DifficultyConfig, Maze, MazeTopology } from '../types/game'
 import { DIRECTION_BIT, isOpen, neighbor, openNeighbors, OPPOSITE } from '../engine/movement'
@@ -6,6 +7,7 @@ export function randomItem<T>(items: readonly T[], random: () => number): T {
   return items[Math.floor(random() * items.length)]
 }
 
+// Labirenti üretir: önce geçitler, sonra gerçek çıkış, sahte kapılar ve başlangıç
 export function generateMaze(config: DifficultyConfig, random = Math.random): Maze {
   const { size } = config
   const count = size * size
@@ -15,7 +17,7 @@ export function generateMaze(config: DifficultyConfig, random = Math.random): Ma
   const stack = [root]
   visited.add(root)
 
-  // A stack implements the same backtracking as recursive DFS.
+  // Yığın (stack), özyinelemeli DFS ile aynı geri izlemeyi yapar
   while (stack.length) {
     const current = stack[stack.length - 1]
     const choices = DIRECTIONS.flatMap(direction => {
@@ -33,6 +35,7 @@ export function generateMaze(config: DifficultyConfig, random = Math.random): Ma
     stack.push(next)
   }
 
+  // Gerçek çıkış bir çıkmaz sokağa konur (tek açık yönü olan kare)
   const cells = Array.from({ length: count }, (_, cell) => cell)
   const exit = randomItem(cells.filter(cell => (openings[cell] & (openings[cell] - 1)) === 0), random)
   const layout = { size, openings, exit, falseExits: [], start: exit }
@@ -40,20 +43,22 @@ export function generateMaze(config: DifficultyConfig, random = Math.random): Ma
   const candidates = cells.filter(cell => cell !== exit && cell !== reserved)
   const falseExits: number[] = []
   for (let index = 0; index < config.falseExits; index++) {
-    // Prefer dead ends. Reserving one neighbor guarantees an eligible spawn
-    // even when the tree has too few leaves for all of the false doors.
+    // Sahte kapılar önce çıkmaz sokaklara konur. Çıkışın komşusu boş bırakılır ki
+    // her zaman güvenli bir başlangıç karesi kalsın.
     const leaves = candidates.filter(cell => (openings[cell] & (openings[cell] - 1)) === 0)
     const door = randomItem(leaves.length ? leaves : candidates, random)
     falseExits.push(door)
     candidates.splice(candidates.indexOf(door), 1)
   }
   const populated = { ...layout, falseExits }
+  // Başlangıç, sahte kapıdan geçmeden çıkışa ulaşabilen bir kare olmalı
   const start = randomItem([...reachableCells(populated, exit, new Set(falseExits))].filter(cell => cell !== exit), random)
   const maze = { ...populated, start }
   if (!validateMaze(maze, config)) throw new Error('Maze validation failed')
   return maze
 }
 
+// Bir kareden ulaşılabilen bütün kareler (BFS)
 export function reachableCells(maze: MazeTopology, start: number, excluded: ReadonlySet<number> = new Set()): Set<number> {
   const visited = new Set<number>([start])
   const queue = [start]
@@ -67,6 +72,7 @@ export function reachableCells(maze: MazeTopology, start: number, excluded: Read
   return visited
 }
 
+// Labirent geçerli mi: duvarlar karşılıklı tutarlı, her kare bağlı, döngü yok, güvenli yol var
 export function validateMaze(maze: Maze, config: DifficultyConfig): boolean {
   const count = maze.size ** 2
   const locations = [maze.start, maze.exit, ...maze.falseExits]

@@ -1,12 +1,16 @@
+// Oyunun kuralları: hamle, tarama, sahte kapı, kazanma/kaybetme ve Kâhin'in adımı.
+// Gerçek konum yalnızca burada tutulur, arayüz view() ile açık bilgileri alır.
 import { BeliefState } from '../algorithms/beliefState'
 import type { BeliefSummary } from '../algorithms/beliefState'
-import { BeliefSearch } from '../algorithms/beliefSearch'
 import { generateMaze, validateMaze } from '../algorithms/mazeGenerator'
+import { seededRandom } from '../algorithms/planner'
+import type { Planner } from '../algorithms/planner'
 import { randomRestart } from '../algorithms/randomRestart'
+import { createPlanner, DEFAULT_ALGORITHM } from '../algorithms/registry'
 import { DIFFICULTIES } from '../config/difficulty'
 import type {
-  AIAction, AIEvent, AILogEntry, BeliefChange, Command, DifficultyConfig, Direction, GameMode, GameResult, GameStatus,
-  CellMark, GameView, LossReason, Maze, Movement, Prediction, PublicMaze, RestartRecord, SensorReport,
+  AIAction, AIEvent, AILogEntry, AlgorithmId, BeliefChange, Command, DifficultyConfig, Direction, GameMode, GameResult, GameStatus,
+  CellMark, GameView, LossReason, Maze, Movement, Prediction, PublicMaze, RestartRecord, SearchStats, SensorReport,
 } from '../types/game'
 import { resolveMovement } from './movement'
 import { averageAccuracy, finalScore, predictionAccuracy } from './scoring'
@@ -16,17 +20,23 @@ interface GameOptions {
   maze?: Maze
   random?: () => number
   now?: () => number
+  algorithm?: AlgorithmId
+  // Rastgele yeniden başlamaları sabitler, aynı labirent tekrar oynanınca aynı yerlere düşülür
+  relocationSeed?: number
 }
 
 export class GameEngine {
   readonly config: DifficultyConfig
   readonly mode: GameMode
+  readonly algorithm: AlgorithmId
   readonly #id = globalThis.crypto.randomUUID()
   readonly #maze: Maze
   readonly #publicMaze: PublicMaze
-  readonly #agent?: { belief: BeliefState; search: BeliefSearch }
+  readonly #agent?: { belief: BeliefState; search: Planner }
   readonly #hintBelief: BeliefState
   readonly #random: () => number
+  readonly #relocationSeed: number | undefined
+  readonly #relocate: () => number
   readonly #now: () => number
   readonly #started: number
   #position: number
@@ -48,6 +58,7 @@ export class GameEngine {
   #hintCandidates: number[] = []
   #actions: AIAction[] = []
   #log: AILogEntry[] = []
+  #search: SearchStats = { expanded: 0, frontier: 0 }
   #change: BeliefChange = { added: [], retained: [], eliminated: [] }
 
   #selectedCells() {
@@ -57,7 +68,10 @@ export class GameEngine {
   constructor(config: DifficultyConfig, mode: GameMode, options: GameOptions = {}) {
     this.config = config
     this.mode = mode
+    this.algorithm = options.algorithm ?? DEFAULT_ALGORITHM
     this.#random = options.random ?? Math.random
+    this.#relocationSeed = options.relocationSeed
+    this.#relocate = this.#relocationSeed === undefined ? this.#random : seededRandom(this.#relocationSeed)
     this.#now = options.now ?? Date.now
     this.#maze = structuredClone(options.maze ?? generateMaze(config, this.#random))
     if (!validateMaze(this.#maze, config)) throw new Error('Invalid maze')
@@ -67,7 +81,7 @@ export class GameEngine {
       doors: Object.freeze([this.#maze.exit, ...this.#maze.falseExits].sort((left, right) => left - right)),
     })
     if (mode === 'ai') {
-      this.#agent = { belief: new BeliefState(this.#publicMaze), search: new BeliefSearch(this.#publicMaze) }
+      this.#agent = { belief: new BeliefState(this.#publicMaze), search: createPlanner(this.algorithm, this.#publicMaze, config) }
       const added = this.#agent.belief.summary().candidates.map(({ cell }) => cell)
       this.#change = { added, retained: [], eliminated: [] }
     }
@@ -78,6 +92,14 @@ export class GameEngine {
     this.#started = this.#now()
   }
 
+  // Aynı labirent ve başlangıçla yeni koşu (algoritma karşılaştırması için)
+  rematch(algorithm: AlgorithmId): GameEngine {
+    return new GameEngine(this.config, this.mode, {
+      maze: this.#maze, random: this.#random, now: this.#now, relocationSeed: this.#relocationSeed, algorithm,
+    })
+  }
+
+  // Arayüzün görebildiği bilgiler. Gerçek konum ve gerçek kapı burada yok.
   view(): GameView {
     const belief = this.#status === 'playing' ? this.#agent?.belief : undefined
     const summary = belief?.summary()
@@ -102,6 +124,8 @@ export class GameEngine {
         candidates: this.#hintCandidates.slice(),
       },
       ai: summary && belief ? {
+        algorithm: this.algorithm,
+        search: this.#search,
         hypothesisCount: summary.hypothesisCount,
         locationCount: summary.locationCount,
         eliminated: belief.eliminated,
@@ -126,6 +150,7 @@ export class GameEngine {
     this.#predictionSubmitted = false
   }
 
+  // Oyuncunun "analiz et" hakkı: inanç durumundaki adayları işaretler
   useHint() {
     if (this.#status !== 'playing' || this.mode !== 'player' || this.#hintCharges === 0) return
     const candidates = this.#hintBelief.summary().candidates.map(candidate => candidate.cell)
@@ -136,6 +161,7 @@ export class GameEngine {
     this.#predictionSubmitted = false
   }
 
+  // İşaretli kareleri o taramanın tahmini olarak kaydeder
   submitPrediction() {
     if (!this.#activeReport || this.mode !== 'player' || this.#status !== 'playing') return
     const selected = this.#selectedCells().sort((a, b) => a - b)
@@ -154,6 +180,7 @@ export class GameEngine {
     if (this.mode === 'player') this.#move(direction)
   }
 
+  // Hamle: konumu günceller, sonra kapı ve bütçe kontrolü yapar
   #move(direction: Direction) {
     if (this.#status !== 'playing' || this.#cooldown === 0) return
     if (!this.#predictionSubmitted) this.submitPrediction()
@@ -180,6 +207,7 @@ export class GameEngine {
     }
   }
 
+  // Sahte kapı: ceza, yeniden başlama hakkı ve rastgele kareye taşıma
   #fall(command: Command) {
     const afterCommand = command.number
     const restartExceeded = this.#restartHistory.length >= this.config.maxRestarts
@@ -192,7 +220,7 @@ export class GameEngine {
       this.#finish('lost', restartExceeded ? 'restarts' : 'budget')
       return
     }
-    this.#position = randomRestart(this.#maze, this.#random)
+    this.#position = randomRestart(this.#maze, this.#relocate)
     this.#restartHistory.push({ afterCommand, door, destination: this.#position })
     this.#agent?.belief.restart(command)
     this.#hintBelief.restart(command)
@@ -202,6 +230,7 @@ export class GameEngine {
     if (this.mode === 'player') this.#scan()
   }
 
+  // Tarama: rapor üretir, sensörü sıfırlar, inanç durumunu günceller
   #scan() {
     if (this.#status !== 'playing' || this.#cooldown !== 0) return
     const previous = this.#reports.at(-1)?.afterCommand ?? 0
@@ -213,6 +242,7 @@ export class GameEngine {
     this.#hintBelief.observe(report)
   }
 
+  // Kâhin'in tek adımı: algoritma eylemi seçer, motor uygular, günlüğe yazılır
   stepAI(): void {
     if (!this.#agent || this.#status !== 'playing') return
     const { search, belief } = this.#agent
@@ -220,12 +250,17 @@ export class GameEngine {
     const remaining = this.#remaining
     const falls = this.#restartHistory.length
     const action = search.choose(before, this.#cooldown)
+    this.#search = {
+      expanded: this.#search.expanded + (action.search?.expanded ?? 0),
+      frontier: Math.max(this.#search.frontier, action.search?.frontier ?? 0),
+    }
     this.#actions.push(action)
     if (action.kind === 'scan') this.#scan()
     else if (action.direction) this.#move(action.direction)
     this.#record(action, before, remaining, this.#restartHistory.length > falls)
   }
 
+  // Adımın inanç durumunu nasıl değiştirdiğini günlüğe ekler
   #record(action: AIAction, before: BeliefSummary, remaining: number, fell: boolean) {
     const playing = this.#status === 'playing'
     const after = playing ? this.#agent!.belief.summary() : null
@@ -236,7 +271,7 @@ export class GameEngine {
     const removed = [...previous].filter(cell => !current.has(cell))
     const event: AIEvent = fell ? 'false-exit' : action.kind === 'scan' ? 'scanned'
       : playing ? 'submitted' : this.#status === 'won' ? 'escaped' : 'out-of-moves'
-    // A fall replaces the belief state instead of refining it, so there is no diff.
+    // Sahte kapıdan sonra inanç durumu baştan kurulur, fark hesaplanmaz
     const counted = playing && !fell
     const eliminated = event === 'scanned' ? removed : []
     const converged = event === 'submitted' && after
@@ -266,6 +301,7 @@ export class GameEngine {
     this.#finished = this.#now()
   }
 
+  // Koşu bitince gerçek konum, kapılar ve puan açılır
   result(): GameResult | null {
     if (this.#status === 'playing') return null
     const predictions = [...this.#predictions.values()]
@@ -275,6 +311,8 @@ export class GameEngine {
       id: this.#id,
       difficulty: this.config.id,
       mode: this.mode,
+      algorithm: this.mode === 'ai' ? this.algorithm : null,
+      search: this.mode === 'ai' ? this.#search : null,
       status: this.#status,
       reason: this.#reason,
       remaining: this.#remaining,
@@ -286,7 +324,6 @@ export class GameEngine {
       durationSeconds: Math.max(0, (this.#finished - this.#started) / 1000),
       score: finalScore(this.#status === 'won', this.#remaining, Object.keys(DIFFICULTIES).indexOf(this.config.id), accuracy),
       accuracy,
-      finishedAt: this.#finished,
       maze: structuredClone(this.#maze),
       position: this.#position,
       movements: this.#movements.slice(),

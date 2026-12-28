@@ -1,3 +1,4 @@
+// Oyuncunun yön tuşları
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Keyboard } from 'lucide-react'
 import type { Direction } from '../types/game'
 import { t, useLanguage } from '../state/language'
@@ -9,7 +10,7 @@ export function MovementControls({ move, disabled, scanRequired = false }: { mov
   useLanguage()
   const key = (direction: Direction) => {
     const Icon = directionIcon[direction]
-    return <button className="direction-button" onClick={() => move(direction)} disabled={disabled} aria-label={'Move ' + direction}>
+    return <button className="direction-button" onClick={() => move(direction)} disabled={disabled} aria-label={t(direction)}>
       <Icon size={20} /><kbd aria-hidden="true">{directionKeys[direction]}</kbd>
     </button>
   }

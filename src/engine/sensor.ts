@@ -1,3 +1,4 @@
+// Sensör raporu: dört yöndeki duvarlar ve son taramadan beri hamle sonuçları
 import type { Maze, Movement, SensorReport } from '../types/game'
 import { isOpen } from './movement'
 

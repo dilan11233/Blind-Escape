@@ -1,25 +1,29 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Radio } from 'lucide-react'
-import { motion } from 'framer-motion'
 import type { GameView } from '../types/game'
 import { t } from '../state/language'
 
 const icons = { up: ArrowUp, right: ArrowRight, down: ArrowDown, left: ArrowLeft }
 
+// Haritanın altındaki canlı akış: sonraki taramaya kadar her hamle için bir kutu.
+// Taramadan hemen sonra önceki hamleler soluk görünür.
 export function ActionRail({ view }: { view: GameView }) {
+  const { cooldown } = view.config
   const cycleStart = view.reports.at(-1)?.afterCommand ?? 0
-  const commands = view.commands.filter(command => command.number > cycleStart).slice(-view.config.cooldown)
-  const latest = commands.at(-1)
+  const current = view.commands.filter(command => command.number > cycleStart).slice(-cooldown)
+  const commands = current.length ? current : view.commands.slice(-cooldown)
   return <section className="action-rail" aria-label={t('activity')}>
-    <div className="action-rail-heading"><span>{t('activity')}</span><b>{commands.length} / {view.config.cooldown}</b></div>
-    <div className="action-rail-track">
-      {commands.length ? commands.map(command => {
+    <div className="action-rail-heading"><span>{t('activity')}</span><b>{current.length} / {cooldown}</b></div>
+    <ol className="action-rail-track">
+      {Array.from({ length: cooldown }, (_, index) => {
+        const command = commands[index]
+        if (!command) return <li className="action-chip empty" key={index} aria-hidden="true" />
         const Icon = icons[command.direction]
-        return <motion.div className="action-chip" key={command.number} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-          <span>#{String(command.number).padStart(2, '0')}</span><Icon size={15} /><b>{t(command.direction)}</b>
-        </motion.div>
-      }) : <span className="action-empty">{t('noActivity')}...</span>}
-      {view.activeReport && <motion.div className="action-chip scan" initial={{ opacity: 0, scale: .88 }} animate={{ opacity: 1, scale: 1 }}><Radio size={15} /><b>SCAN</b></motion.div>}
-      {latest && <div className="action-live"><span>{t('latest')}</span><b>#{String(latest.number).padStart(2, '0')}</b></div>}
-    </div>
+        return <li className={'action-chip' + (!current.length ? ' past' : index === current.length - 1 ? ' latest' : '')} key={command.number}
+          title={t(command.direction)} aria-label={command.number + ': ' + t(command.direction)}>
+          <span>{command.number}</span><Icon size={18} />
+        </li>
+      })}
+      <li className={'action-chip scan' + (view.activeReport || view.cooldown === 0 ? ' latest' : '')} title={t('scan')} aria-label={t('scan')}><Radio size={18} /></li>
+    </ol>
   </section>
 }

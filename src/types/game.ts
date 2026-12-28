@@ -1,10 +1,20 @@
+// Projede ortak kullanılan tipler
 export const DIRECTIONS = ['up', 'right', 'down', 'left'] as const
 export type Direction = (typeof DIRECTIONS)[number]
-export type DirectionMap<T> = Record<Direction, T>
 export type DifficultyId = 'easy' | 'medium' | 'hard' | 'nightmare'
 export type GameMode = 'player' | 'ai'
 export type GameStatus = 'playing' | 'won' | 'lost'
 export type LossReason = 'budget' | 'restarts'
+
+export const ALGORITHM_IDS = ['beam', 'andor', 'astar', 'bfs', 'dfs'] as const
+export type AlgorithmId = (typeof ALGORITHM_IDS)[number]
+
+// Planlayıcının yaptığı iş (tek karar ya da tüm koşu toplamı)
+export interface SearchStats {
+  expanded: number
+  // Aynı anda bekleyen en fazla düğüm
+  frontier: number
+}
 
 export interface DifficultyConfig {
   id: DifficultyId
@@ -12,7 +22,6 @@ export interface DifficultyConfig {
   size: number
   cooldown: number
   budget: number
-  realExits: 1
   falseExits: number
   penalty: number
   maxRestarts: number
@@ -50,7 +59,7 @@ export interface Movement extends Outcome {
 export interface SensorReport {
   number: number
   afterCommand: number
-  walls: DirectionMap<boolean>
+  walls: Record<Direction, boolean>
   outcomes: readonly Outcome[]
 }
 
@@ -68,14 +77,20 @@ export interface RestartRecord {
   destination: number | null
 }
 
+// İki dilde saklanan metin
+export interface Localized {
+  tr: string
+  en: string
+}
+
 export interface AIAction {
   kind: 'move' | 'scan'
   direction?: Direction
-  explanation: string
+  explanation: Localized
+  search?: SearchStats
 }
 
-// How the belief state changed in one AI step. After a spawn or relocation,
-// every possible cell counts as added.
+// Kâhin'in bir adımında inanç durumundaki değişim
 export interface BeliefChange {
   added: readonly number[]
   retained: readonly number[]
@@ -89,7 +104,7 @@ export interface AILogEntry {
   action: AIAction
   event: AIEvent
   before: number
-  /** Null when the run ended on this step and no belief update followed. */
+  // Koşu bu adımda bittiyse null
   after: number | null
   added: number
   retained: number
@@ -124,6 +139,8 @@ export interface GameView {
     candidates: readonly number[]
   }
   ai: null | {
+    algorithm: AlgorithmId
+    search: SearchStats
     hypothesisCount: number
     locationCount: number
     eliminated: number
@@ -137,6 +154,8 @@ export interface GameResult {
   id: string
   difficulty: DifficultyId
   mode: GameMode
+  algorithm: AlgorithmId | null
+  search: SearchStats | null
   status: 'won' | 'lost'
   reason: LossReason | null
   remaining: number
@@ -148,7 +167,6 @@ export interface GameResult {
   durationSeconds: number
   score: number
   accuracy: number
-  finishedAt: number
   maze: Maze
   position: number
   movements: readonly Movement[]
